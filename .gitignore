@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Environment
+.venv/
+venv/
+.env
+.env.*
+
+# Tool caches
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.cache/
+
+# Build
+build/
+dist/
+
+# Data Science
+data/
+artifacts/
+models/
+outputs/
+.ipynb_checkpoints/
+*.executed.ipynb
