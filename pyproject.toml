@@ -7,7 +7,13 @@ authors = [
     { name = "Knohhon", email = "dmitriyrezov02@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "boto3>=1.45.1",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "python-dotenv>=1.2.4",
+    "scikit-learn>=1.10.0",
+]
 
 [project.scripts]
 ds-project = "ds_project:main"
