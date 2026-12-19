@@ -1,0 +1,12 @@
+{
+  "dataset": "cifar10",
+  "source_url": "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz",
+  "raw_key": "raw/cifar-10-python.tar.gz",
+  "raw_dir": "data/raw",
+  "interim_dir": "data/interim",
+  "processed_dir": "data/processed",
+  "version": "v1",
+  "val_size": 5000,
+  "seed": 42,
+  "upload_workers": 16
+}

@@ -8,6 +8,7 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
 
 # Tool caches
 .ruff_cache/
@@ -20,7 +21,7 @@ build/
 dist/
 
 # Data Science
-data/
+/data/
 artifacts/
 models/
 outputs/
