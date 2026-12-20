@@ -107,6 +107,26 @@ services:
       timeout: 5s
       retries: 30
 
+  demo:
+    profiles: [serving]
+    build:
+      context: .
+      dockerfile: Dockerfile.demo
+    depends_on:
+      serving:
+        condition: service_healthy
+    environment:
+      DEMO_API_URL: ${DEMO_API_URL:-http://serving:8080}
+    volumes:
+      - ${SERVING_DATA:-./data/serving}/classes.json:/app/classes.json:ro
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-7860}:7860"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   rustfs-data:
   mlflow-db:

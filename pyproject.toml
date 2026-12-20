@@ -63,5 +63,5 @@ exclude = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["torch", "torch.*", "mlflow", "matplotlib", "matplotlib.*"]
+module = ["gradio", "torch", "torch.*", "mlflow", "matplotlib", "matplotlib.*"]
 ignore_missing_imports = true
