@@ -10,7 +10,7 @@ make setup
 make check
 ```
 
-## Проверка ДЗ №2 — Данные
+## Проверка ДЗ №2 — подготовка данных CIFAR-10
 
 Нужны настроенный проект из ДЗ №1 и запущенный Docker с поддержкой Compose.
 
@@ -33,7 +33,7 @@ make data
 
 Из 50 000 обучающих примеров 5 000 выделены в val со стратификацией (`seed=42`). В train осталось 45 000, в test — исходные 10 000. Статистики RGB рассчитаны по train в диапазоне [0, 1].
 
-## Эксперименты
+## Проверка ДЗ №3 — обучение моделей и эксперименты в MLflow
 
 Для запуска нужны Make, uv и Docker Compose. При первом запуске `make infra-up` создаёт `.env` из `.env.example`, поднимает RustFS и MLflow и собирает образ для обучения на CPU.
 
@@ -62,7 +62,7 @@ docker compose run --rm -e GIT_COMMIT="$(git rev-parse HEAD)" trainer --config c
 
 Остановить сервисы с сохранением данных и истории запусков можно командой `make infra-down`.
 
-## Serving
+## Проверка ДЗ №4 — Serving модели в Triton
 
 В [configs/serving.yaml](configs/serving.yaml) выбран запуск `cnn-lr0.001-bs128-seed42-62beebe1` эксперимента `cifar10-classification`. У него минимальный `val_loss` из шести CNN в сетке ДЗ №3 — 1.137516 на эпохе 5.
 
@@ -96,7 +96,9 @@ curl --fail http://localhost:8000/v2/models/cifar_cnn/versions/1/ready
 curl --fail http://localhost:8080/health
 ```
 
-Для экспорта `uv run --locked` дополнительно устанавливает PyTorch 2.8.0 для CPU, ONNX 1.19.0 и ONNX Runtime 1.22.0 в отдельное окружение. Экспорт использует opset 17 и проверяет совпадение логитов для батчей 1 и 2. В [Triton 25.05](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2640/release-notes/rel-25-05.html) используется ONNX Runtime 1.22.0.
+Для экспорта `uv run --locked` дополнительно устанавливает PyTorch 2.8.0 для CPU, ONNX 1.19.0 и ONNX Runtime 1.22.0 в отдельное окружение. Экспорт использует opset 17 и проверяет совпадение логитов для батчей 1 и 2. По умолчанию Compose запускает Triton 25.07 с той же [версией ONNX Runtime](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/introduction/compatibility.html).
+
+Если Docker сообщает об ошибке `unexpected commit digest`, проверьте загрузку отдельно командой `docker compose pull triton`. Для проверки другой версии с ONNX Runtime 1.22.0 можно задать `TRITON_IMAGE=nvcr.io/nvidia/tritonserver:25.06-py3` в `.env` и повторить загрузку. При `403 Forbidden` проверьте доступ Docker к `nvcr.io`.
 
 Все цели принимают `SERVING_CONFIG=configs/serving.yaml`. Пути `MODEL_REPOSITORY`, `SERVING_DATA`, адрес `TRITON_URL` и порт `SERVING_PORT` задаются в `.env`. В Compose обёртка обращается к `http://triton:8000`. Порты Triton на хосте — 8000 (HTTP), 8001 (gRPC), 8002 (метрики).
 
@@ -115,11 +117,13 @@ curl --fail -F "file=@$image" http://localhost:8080/predict
 
 | Метрика | Обучение | Сервис | Абсолютная разница |
 |---|---:|---:|---:|
-| loss | 1.157324517 | — | — |
-| accuracy | 0.595800000 | — | — |
-| macro_f1 | 0.593723489 | — | — |
+| loss | 1.157324517 | 1.157324519 | 0.000000002 |
+| accuracy | 0.595800000 | 0.595800000 | 0.000000000 |
+| macro_f1 | 0.593723489 | 0.593723489 | 0.000000000 |
 
-Значения обучения взяты из `data/experiment-configs/run-4.json`. Измерения сервиса пока отсутствуют. Для проверки чувствительности к нормализации временно замените `mean` в `data/serving/stats.json` на `[0, 0, 0]`, выполните `docker compose restart serving` и после готовности повторите `make verify`. Ожидается ненулевой код возврата. Восстановите файл, перезапустите обёртку и повторите проверку.
+Все три метрики прошли проверку на 10 000 тестовых изображениях. Accuracy и macro-F1 совпали с эталонными значениями из `metrics.json` в S3 до девятого знака после запятой. Абсолютная разница по loss составила 0.000000002 при допуске 0.0001.
+
+Для проверки чувствительности к нормализации временно замените `mean` в `data/serving/stats.json` на `[0, 0, 0]`, выполните `docker compose restart serving` и после готовности повторите `make verify`. Ожидается ненулевой код возврата. Восстановите файл, перезапустите обёртку и повторите проверку.
 
 ### Нагрузка и остановка
 
@@ -134,4 +138,4 @@ uv run --locked python -m ds_project.serving.load_test --config configs/serving.
     --url http://localhost:8080 --workers 1 2 5 10 --requests 1000 --warmup 50 --seed 42
 ```
 
-`make serve-down` останавливает обёртку и Triton. Инфраструктуру ДЗ №2–3 можно остановить отдельно командой `make infra-down`.
+`make serve-down` останавливает обёртку и Triton. Остальную инфраструктуру можно остановить отдельно командой `make infra-down`.

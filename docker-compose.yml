@@ -68,7 +68,7 @@ services:
 
   triton:
     profiles: [serving]
-    image: nvcr.io/nvidia/tritonserver:25.05-py3
+    image: ${TRITON_IMAGE:-nvcr.io/nvidia/tritonserver:25.07-py3}
     command: ["tritonserver", "--model-repository=/models"]
     volumes:
       - ${MODEL_REPOSITORY:-./model_repository}:/models:ro
