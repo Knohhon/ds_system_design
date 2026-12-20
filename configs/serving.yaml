@@ -1,0 +1,10 @@
+model:
+  bucket: mlflow
+  s3_path: models/cifar10-classification/cnn-lr0.001-bs128-seed42-62beebe1
+  name: cifar_cnn
+  version: "1"
+
+triton:
+  max_batch_size: 64
+  max_queue_delay_microseconds: 500
+  instance_count: 2
