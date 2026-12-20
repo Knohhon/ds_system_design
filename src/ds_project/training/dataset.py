@@ -1,18 +1,24 @@
+from __future__ import annotations
+
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 import numpy as np
-import torch
 from PIL import Image
 from sklearn.model_selection import train_test_split  # type: ignore[import-untyped]
-from torch.utils.data import DataLoader, TensorDataset
 
 from ds_project.data.convert import Annotation
 from ds_project.data.s3 import S3Client
+from ds_project.serving.preprocessing import normalize
+
+if TYPE_CHECKING:
+    import torch
+    from torch.utils.data import DataLoader
 
 SPLITS = ("train", "val", "test")
 
@@ -67,9 +73,12 @@ def cache_dataset(client: S3Client, bucket: str, prefix: str) -> Path:
 def make_loaders(
     directory: Path, batch_size: int, seed: int, max_train_samples: int | None
 ) -> tuple[dict[str, DataLoader[tuple[torch.Tensor, torch.Tensor]]], list[str]]:
+    import torch
+    from torch.utils.data import DataLoader, TensorDataset
+
     stats = json.loads((directory / "stats.json").read_bytes())
-    mean = torch.tensor(stats["mean"]).view(3, 1, 1)
-    std = torch.tensor(stats["std"]).view(3, 1, 1)
+    mean = np.asarray(stats["mean"], dtype=np.float32)
+    std = np.asarray(stats["std"], dtype=np.float32)
     loaders = {}
     classes: list[str] = []
     for split in SPLITS:
@@ -93,8 +102,7 @@ def make_loaders(
         for index, record in enumerate(records):
             with Image.open(directory / record["file_name"]) as image:
                 pixels[index] = np.asarray(image.convert("RGB"))
-        inputs = torch.from_numpy(pixels).permute(0, 3, 1, 2).float()
-        inputs.div_(255).sub_(mean).div_(std)
+        inputs = torch.from_numpy(normalize(pixels, mean, std))
         targets = torch.tensor([r["label"] for r in records])
         loaders[split] = DataLoader(
             TensorDataset(inputs, targets),

@@ -61,3 +61,77 @@ docker compose run --rm -e GIT_COMMIT="$(git rev-parse HEAD)" trainer --config c
 После серии команда печатает таблицу метрик и разницу между минимальным `val_loss` лучшей CNN и baseline. Отрицательная разница означает, что CNN лучше. Для каждого запуска test оценивается один раз после восстановления весов лучшей эпохи. Метрики test не участвуют в выборе модели.
 
 Остановить сервисы с сохранением данных и истории запусков можно командой `make infra-down`.
+
+## Serving
+
+В [configs/serving.yaml](configs/serving.yaml) выбран запуск `cnn-lr0.001-bs128-seed42-62beebe1` эксперимента `cifar10-classification`. У него минимальный `val_loss` из шести CNN в сетке ДЗ №3 — 1.137516 на эпохе 5.
+
+- Артефакты — `s3://mlflow/models/cifar10-classification/cnn-lr0.001-bs128-seed42-62beebe1/`.
+- Данные — `s3://ml-datasets/processed/cifar10/v1/`. Экспорт и проверка читают путь к версии из `config.yaml` запуска.
+- Модель Triton — `cifar_cnn`, версия `1`. Два экземпляра позволяют обрабатывать запросы на CPU параллельно. Dynamic batching объединяет ожидающие запросы в батчи до 64 примеров с ожиданием до 500 мкс. Это начальные параметры для замеров.
+
+### Запуск
+
+В корне клона выполните
+
+```bash
+make setup
+make infra-up
+```
+
+Если RustFS пуст, сначала восстановите данные и запуски ДЗ №3.
+
+```bash
+make ingest
+make data VERSION=v1 VAL_SIZE=5000 SEED=42
+make experiments CONFIG=configs/grid.yaml
+```
+
+Сверьте строку `Best CNN` с `model.s3_path` в конфигурации serving. В пустом S3 первый запуск с теми же параметрами получит имя `cnn-lr0.001-bs128-seed42` без суффикса. Если имя отличается, укажите фактический путь к победителю по `val_loss` в `configs/serving.yaml` перед экспортом. При наличии артефактов в S3 повторное обучение не требуется.
+
+```bash
+make export
+make serve-up
+curl --fail http://localhost:8000/v2/models/cifar_cnn/versions/1/ready
+curl --fail http://localhost:8080/health
+```
+
+Для экспорта `uv run --locked` дополнительно устанавливает PyTorch 2.8.0 для CPU, ONNX 1.19.0 и ONNX Runtime 1.22.0 в отдельное окружение. Экспорт использует opset 17 и проверяет совпадение логитов для батчей 1 и 2. В [Triton 25.05](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2640/release-notes/rel-25-05.html) используется ONNX Runtime 1.22.0.
+
+Все цели принимают `SERVING_CONFIG=configs/serving.yaml`. Пути `MODEL_REPOSITORY`, `SERVING_DATA`, адрес `TRITON_URL` и порт `SERVING_PORT` задаются в `.env`. В Compose обёртка обращается к `http://triton:8000`. Порты Triton на хосте — 8000 (HTTP), 8001 (gRPC), 8002 (метрики).
+
+Пример с PNG из кеша ДЗ №3. На новой машине с готовым S3 команда `make verify` заполнит кеш перед первым запросом.
+
+```bash
+image=data/training-cache/ml-datasets/processed/cifar10/v1/images/test_00000.png
+curl --fail -F "file=@$image" http://localhost:8080/predict
+```
+
+Сервис декодирует PNG и JPEG в RGB и при необходимости меняет размер до 32×32 билинейной интерполяцией. Нормализация совпадает с обучением — деление на 255, вычитание среднего и деление на стандартное отклонение каждого канала. Вероятности идут в порядке классов из разметки.
+
+### Проверка метрик
+
+`make verify` отправляет все 10 000 test-изображений через `POST /predict` и сравнивает результат с `metrics.json` в S3. Допуск для cross-entropy равен 0.0001 из-за округления операций FP32 в разных средах исполнения. При близких логитах возможна смена класса. Для accuracy и macro-F1 допуск равен 0.001 по шкале от 0 до 1. Для accuracy это разница в 10 правильных ответов.
+
+| Метрика | Обучение | Сервис | Абсолютная разница |
+|---|---:|---:|---:|
+| loss | 1.157324517 | — | — |
+| accuracy | 0.595800000 | — | — |
+| macro_f1 | 0.593723489 | — | — |
+
+Значения обучения взяты из `data/experiment-configs/run-4.json`. Измерения сервиса пока отсутствуют. Для проверки чувствительности к нормализации временно замените `mean` в `data/serving/stats.json` на `[0, 0, 0]`, выполните `docker compose restart serving` и после готовности повторите `make verify`. Ожидается ненулевой код возврата. Восстановите файл, перезапустите обёртку и повторите проверку.
+
+### Нагрузка и остановка
+
+`make load-test` выполняет 50 запросов прогрева и 1000 измерений для каждого уровня параллелизма (1, 2, 5, 10). Каждый запуск перезаписывает [отчёт](reports/load_test.md) и [сырые измерения](reports/load_test.csv).
+
+Параметры обоих скриптов можно задать напрямую.
+
+```bash
+uv run --locked python -m ds_project.serving.verify --config configs/serving.yaml \
+    --url http://localhost:8080 --loss-tolerance 0.0001 --accuracy-tolerance 0.001 --f1-tolerance 0.001
+uv run --locked python -m ds_project.serving.load_test --config configs/serving.yaml \
+    --url http://localhost:8080 --workers 1 2 5 10 --requests 1000 --warmup 50 --seed 42
+```
+
+`make serve-down` останавливает обёртку и Triton. Инфраструктуру ДЗ №2–3 можно остановить отдельно командой `make infra-down`.

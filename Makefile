@@ -44,3 +44,28 @@ experiments:
 
 infra-down:
 	docker compose down
+
+.PHONY: export serve-up verify load-test serve-down
+SERVING_CONFIG ?= ./configs/serving.yaml
+export SERVING_CONFIG
+SERVING_ARGS = --config "$$SERVING_CONFIG"
+
+export:
+	uv run --locked --index https://download.pytorch.org/whl/cpu \
+		--with 'torch==2.8.0+cpu; sys_platform == "linux"' \
+		--with 'torch==2.8.0; sys_platform == "darwin"' \
+		--with onnx==1.19.0 --with onnxruntime==1.22.0 \
+		python -m ds_project.serving.export $(SERVING_ARGS)
+
+serve-up:
+	uv run --locked python -m ds_project.serving.config $(SERVING_ARGS)
+	docker compose up --build -d --wait triton serving
+
+verify:
+	uv run --locked python -m ds_project.serving.verify $(SERVING_ARGS)
+
+load-test:
+	uv run --locked python -m ds_project.serving.load_test $(SERVING_ARGS)
+
+serve-down:
+	docker compose stop serving triton

@@ -66,6 +66,47 @@ services:
       - ./configs:/app/configs:ro
       - ./data:/app/data
 
+  triton:
+    profiles: [serving]
+    image: nvcr.io/nvidia/tritonserver:25.05-py3
+    command: ["tritonserver", "--model-repository=/models"]
+    volumes:
+      - ${MODEL_REPOSITORY:-./model_repository}:/models:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8002:8002"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v2/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  serving:
+    profiles: [serving]
+    build:
+      context: .
+      dockerfile: Dockerfile.serving
+    depends_on:
+      triton:
+        condition: service_healthy
+    environment:
+      TRITON_URL: ${TRITON_URL:-http://triton:8000}
+      SERVING_DATA: /metadata
+      SERVING_CONFIG: /app/serving.yaml
+      MODEL_NAME: ${MODEL_NAME-}
+      MODEL_VERSION: ${MODEL_VERSION-}
+    volumes:
+      - ${SERVING_DATA:-./data/serving}:/metadata:ro
+      - ${SERVING_CONFIG:-./configs/serving.yaml}:/app/serving.yaml:ro
+    ports:
+      - "127.0.0.1:${SERVING_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   rustfs-data:
   mlflow-db:
