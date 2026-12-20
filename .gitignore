@@ -27,4 +27,3 @@ models/
 outputs/
 .ipynb_checkpoints/
 *.executed.ipynb
-/model_repository/
