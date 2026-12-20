@@ -196,3 +196,10 @@ Jokerge (ориг. https://7tv.app/emotes/01GB8R1ZF0000BX30STW7STTS2) - серв
 
 Остановить демо, обёртку и Triton можно командой `make demo-down`.
 Чтобы остановить и инфраструктуру обучения, выполните `make infra-down`.
+
+### Скриншоты
+![Скрин 1](reports/screenshots/hw5_airplane.png)
+![Скрин 2](reports/screenshots/hw5_cat.png)
+![Скрин HUH](reports/screenshots/hw5_huh.png)
+![Скрин Jokerge](reports/screenshots/hw5_jokerge.png)
+![Скрин ошибки](reports/screenshots/hw5_err.png)
