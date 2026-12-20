@@ -69,3 +69,15 @@ load-test:
 
 serve-down:
 	docker compose stop serving triton
+
+.PHONY: demo-up demo-down
+
+demo/uv.lock: demo/pyproject.toml
+	uv lock --project demo
+
+demo-up: demo/uv.lock
+	uv run --locked python -m ds_project.serving.config $(SERVING_ARGS)
+	docker compose up --build -d --wait triton serving demo
+
+demo-down:
+	docker compose stop demo serving triton
