@@ -1,0 +1,8 @@
+name: "$name"
+backend: "onnxruntime"
+version_policy { specific { versions: [ $version ] } }
+max_batch_size: $max_batch_size
+input [ { name: "input" data_type: TYPE_FP32 dims: [3, 32, 32] } ]
+output [ { name: "logits" data_type: TYPE_FP32 dims: [$classes] } ]
+dynamic_batching { max_queue_delay_microseconds: $max_queue_delay_microseconds }
+instance_group [ { count: $instance_count kind: KIND_CPU } ]
